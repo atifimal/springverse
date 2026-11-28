@@ -1,5 +1,5 @@
 # Local infrastructure for springverse. Start with:  docker compose -f infra/docker-compose.yml up -d
-# Services are added here phase by phase (ClickHouse next).
+# Services are added here phase by phase.
 name: springverse
 
 services:
@@ -87,6 +87,31 @@ services:
       redis:
         condition: service_healthy
 
+  # Column-oriented analytics database (analytics-service).
+  # HTTP interface and the built-in SQL console: http://localhost:8123/play (user/password springverse)
+  clickhouse:
+    image: clickhouse/clickhouse-server:26.3-alpine
+    environment:
+      CLICKHOUSE_DB: analytics
+      CLICKHOUSE_USER: springverse
+      CLICKHOUSE_PASSWORD: springverse
+      CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT: 1
+    ports:
+      - "8123:8123"   # HTTP (used by the JDBC driver)
+      - "9000:9000"   # native protocol (clickhouse-client)
+    ulimits:
+      nofile:
+        soft: 262144
+        hard: 262144
+    volumes:
+      - clickhouse-data:/var/lib/clickhouse
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:8123/ping || exit 1"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
 volumes:
   postgres-data:
   kafka-data:
+  clickhouse-data:

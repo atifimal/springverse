@@ -1,0 +1,52 @@
+server:
+  port: 8084
+
+spring:
+  application:
+    name: analytics-service
+
+  # ClickHouse over HTTP (port 8123) with the official JDBC v2 driver, pooled by Hikari like any database.
+  datasource:
+    url: jdbc:clickhouse://${CLICKHOUSE_HOST:localhost}:${CLICKHOUSE_PORT:8123}/analytics
+    username: ${CLICKHOUSE_USER:springverse}
+    password: ${CLICKHOUSE_PASSWORD:springverse}
+    driver-class-name: com.clickhouse.jdbc.Driver
+    hikari:
+      pool-name: clickhouse-pool
+      maximum-pool-size: 5
+
+  # Creates the tables and the materialized view on startup (see clickhouse/schema.sql).
+  sql:
+    init:
+      mode: always
+      schema-locations: classpath:clickhouse/schema.sql
+
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    listener:
+      # Hand the listener whole poll results, so each poll becomes one INSERT per table.
+      type: batch
+    consumer:
+      group-id: analytics-service
+      # A new consumer group starts from the beginning of the topic: the analytics database is rebuilt
+      # from the full event history (Kafka as the source of truth).
+      auto-offset-reset: earliest
+      max-poll-records: 1000
+      # Let the broker wait up to 500 ms for at least 64 KB, so batches are large rather than frequent.
+      fetch-min-size: 64KB
+      fetch-max-wait: 500ms
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.springframework.kafka.support.serializer.ErrorHandlingDeserializer
+      properties:
+        spring.deserializer.value.delegate.class: org.springframework.kafka.support.serializer.JacksonJsonDeserializer
+        spring.json.value.default.type: com.springverse.events.order.OrderEvent
+        spring.json.use.type.headers: false
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics
+  endpoint:
+    health:
+      show-details: always
