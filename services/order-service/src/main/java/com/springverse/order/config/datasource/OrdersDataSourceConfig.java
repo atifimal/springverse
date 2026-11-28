@@ -22,8 +22,11 @@ import javax.sql.DataSource;
  * <pre>
  *   DataSource  →  Flyway (migrations)  →  EntityManagerFactory  →  TransactionManager
  *                                                  ↑
- *                     repositories in com.springverse.order.order
+ *          repositories in com.springverse.order.order and .outbox
  * </pre>
+ *
+ * <p>The outbox table sits in this database on purpose: an order and its outbox event are saved in one local
+ * transaction, which is the whole point of the Transactional Outbox pattern.
  *
  * <p>Everything here is {@link Primary}, so a plain {@code @Transactional} or an un-qualified
  * {@code DataSource} injection means "orders". The audit database must be asked for by name; see
@@ -31,7 +34,7 @@ import javax.sql.DataSource;
  */
 @Configuration(proxyBeanMethods = false)
 @EnableJpaRepositories(
-        basePackages = "com.springverse.order.order",
+        basePackages = {"com.springverse.order.order", "com.springverse.order.outbox"},
         entityManagerFactoryRef = OrdersDataSourceConfig.ENTITY_MANAGER_FACTORY,
         transactionManagerRef = OrdersDataSourceConfig.TRANSACTION_MANAGER)
 public class OrdersDataSourceConfig {
@@ -68,7 +71,8 @@ public class OrdersDataSourceConfig {
     public LocalContainerEntityManagerFactoryBean ordersEntityManagerFactory(
             @Qualifier("ordersDataSource") DataSource dataSource,
             @Qualifier("ordersFlyway") Flyway flyway) {
-        return JpaSupport.entityManagerFactory(dataSource, "orders", "com.springverse.order.order");
+        return JpaSupport.entityManagerFactory(dataSource, "orders",
+                "com.springverse.order.order", "com.springverse.order.outbox");
     }
 
     @Bean(name = TRANSACTION_MANAGER)

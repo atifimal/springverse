@@ -20,7 +20,9 @@
 
     <modules>
         <module>shared/common-lib</module>
+        <module>shared/event-contracts</module>
         <module>services/order-service</module>
+        <module>services/notification-service</module>
     </modules>
 
     <properties>
@@ -40,6 +42,11 @@
             <dependency>
                 <groupId>com.springverse</groupId>
                 <artifactId>common-lib</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.springverse</groupId>
+                <artifactId>event-contracts</artifactId>
                 <version>${project.version}</version>
             </dependency>
         </dependencies>

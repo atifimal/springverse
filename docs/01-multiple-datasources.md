@@ -8,7 +8,7 @@
 
 | Database   | Holds                    | Repositories package          | Migrations                  |
 |------------|--------------------------|-------------------------------|-----------------------------|
-| `orders_db` | `orders`, `order_items` | `com.springverse.order.order` | `db/migration/orders`       |
+| `orders_db` | `orders`, `order_items`, `outbox_events` | `com.springverse.order.order`, `.outbox` | `db/migration/orders` |
 | `audit_db`  | `audit_log`             | `com.springverse.order.audit` | `db/migration/audit`        |
 
 Spring Boot auto-configures exactly one datasource. As soon as there are two, each one needs its own stack:
@@ -33,10 +33,12 @@ DataSource  →  Flyway  →  EntityManagerFactory  →  TransactionManager
 
 ## Things to notice
 
-- **No shared transaction.** `OrderService.create` writes the order (orders transaction) and calls
-  `AuditService.record` (audit transaction). The audit transaction commits first and independently. If the
-  order transaction fails afterwards, the audit row stays. Spanning both would need XA/2PC, which is usually
-  avoided. Phase 3 solves it differently with the Transactional Outbox pattern.
+- **No shared transaction.** A transaction belongs to one transaction manager, so one database. Writing to
+  both databases in one method gives two independent transactions that can disagree. Spanning both would
+  need XA/2PC, which is usually avoided. The first version of `OrderService` wrote audit entries directly and
+  had exactly this gap. It now publishes events through the Transactional Outbox and the audit database is
+  filled by a Kafka consumer. See [02 – Kafka](02-kafka-outbox-retry.md).
+- **The outbox table is in `orders_db`,** next to the orders, because it has to share their transaction.
 - **Health.** `/actuator/health` reports both pools under `db` (`ordersDataSource`, `auditDataSource`).
 - **Test.** [`MultiDataSourceIntegrationTest`](../services/order-service/src/test/java/com/springverse/order/MultiDataSourceIntegrationTest.java)
   starts one PostgreSQL container per datasource and checks that each table exists only in its own database.
@@ -45,7 +47,8 @@ DataSource  →  Flyway  →  EntityManagerFactory  →  TransactionManager
 
 ```bash
 docker compose -f infra/docker-compose.yml up -d
-./mvnw -pl services/order-service -am spring-boot:run
+./mvnw install -DskipTests
+./mvnw -pl services/order-service spring-boot:run
 
 curl -X POST localhost:8081/api/orders -H 'Content-Type: application/json' \
   -d '{"customerId":"c1","items":[{"productId":"p1","quantity":2,"unitPrice":5.50}]}'

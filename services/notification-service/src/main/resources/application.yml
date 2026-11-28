@@ -1,0 +1,43 @@
+server:
+  port: 8083
+
+spring:
+  application:
+    name: notification-service
+  # One datasource: Spring Boot configures the pool, JdbcClient and Flyway (db/migration) on its own.
+  datasource:
+    url: jdbc:postgresql://${POSTGRES_HOST:localhost}:${POSTGRES_PORT:5432}/notification_db
+    username: ${POSTGRES_USER:springverse}
+    password: ${POSTGRES_PASSWORD:springverse}
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    consumer:
+      auto-offset-reset: earliest
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.springframework.kafka.support.serializer.ErrorHandlingDeserializer
+      properties:
+        spring.deserializer.value.delegate.class: org.springframework.kafka.support.serializer.JacksonJsonDeserializer
+        spring.json.value.default.type: com.springverse.events.order.OrderEvent
+        spring.json.use.type.headers: false
+    producer:
+      # Used to forward failed records to the retry topics and the DLT.
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.springframework.kafka.support.serializer.JacksonJsonSerializer
+      properties:
+        # The payload names its own type ("type" field), so no Java class names in Kafka headers.
+        spring.json.add.type.headers: false
+
+app:
+  notifications:
+    retry:
+      attempts: 4       # 1 normal attempt + 3 retries
+      delay-ms: 1000    # 1s, 2s, 4s (multiplier 2)
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics
+  endpoint:
+    health:
+      show-details: always

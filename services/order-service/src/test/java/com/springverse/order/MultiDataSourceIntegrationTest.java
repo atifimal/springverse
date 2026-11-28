@@ -1,5 +1,6 @@
 package com.springverse.order;
 
+import com.springverse.order.audit.AuditEntry;
 import com.springverse.order.audit.AuditService;
 import com.springverse.order.order.OrderDtos.CreateOrderRequest;
 import com.springverse.order.order.OrderDtos.ItemRequest;
@@ -8,45 +9,18 @@ import com.springverse.order.order.OrderService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
-import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.test.context.DynamicPropertyRegistry;
-import org.springframework.test.context.DynamicPropertySource;
-import org.testcontainers.junit.jupiter.Container;
-import org.testcontainers.junit.jupiter.Testcontainers;
-import org.testcontainers.postgresql.PostgreSQLContainer;
 
 import javax.sql.DataSource;
 import java.math.BigDecimal;
+import java.time.Duration;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
 
-/**
- * Starts two real PostgreSQL containers, one per datasource, and checks that each kind of data lands in its
- * own database. Skipped when Docker is not available.
- */
-@SpringBootTest
-@Testcontainers(disabledWithoutDocker = true)
-class MultiDataSourceIntegrationTest {
-
-    @Container
-    static final PostgreSQLContainer ORDERS_DB = new PostgreSQLContainer("postgres:17-alpine").withDatabaseName("orders_db");
-
-    @Container
-    static final PostgreSQLContainer AUDIT_DB = new PostgreSQLContainer("postgres:17-alpine").withDatabaseName("audit_db");
-
-    @DynamicPropertySource
-    static void datasources(DynamicPropertyRegistry registry) {
-        register(registry, "orders", ORDERS_DB);
-        register(registry, "audit", AUDIT_DB);
-    }
-
-    private static void register(DynamicPropertyRegistry registry, String name, PostgreSQLContainer db) {
-        registry.add("app.datasource.%s.jdbc-url".formatted(name), db::getJdbcUrl);
-        registry.add("app.datasource.%s.username".formatted(name), db::getUsername);
-        registry.add("app.datasource.%s.password".formatted(name), db::getPassword);
-    }
+/** Checks that each kind of data lands in its own database. */
+class MultiDataSourceIntegrationTest extends AbstractIntegrationTest {
 
     @Autowired
     OrderService orderService;
@@ -69,12 +43,15 @@ class MultiDataSourceIntegrationTest {
         orderService.cancel(order.id());
 
         assertThat(orderService.get(order.id()).totalAmount()).isEqualByComparingTo("29.97");
-        assertThat(auditService.history("Order", order.id().toString()))
-                .extracting("action")
-                .containsExactly("CREATED", "CANCELLED");
+
+        // Audit entries arrive through outbox → Kafka → AuditEventListener, so they show up a little later.
+        await().atMost(Duration.ofSeconds(15)).untilAsserted(() ->
+                assertThat(auditService.history("Order", order.id().toString()))
+                        .extracting(AuditEntry::getAction)
+                        .containsExactly("CREATED", "CANCELLED"));
 
         // Each table exists only in its own database.
-        assertThat(tables(ordersDataSource)).contains("orders", "order_items").doesNotContain("audit_log");
+        assertThat(tables(ordersDataSource)).contains("orders", "order_items", "outbox_events").doesNotContain("audit_log");
         assertThat(tables(auditDataSource)).contains("audit_log").doesNotContain("orders");
     }
 

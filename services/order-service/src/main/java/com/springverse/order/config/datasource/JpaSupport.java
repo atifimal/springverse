@@ -13,11 +13,11 @@ final class JpaSupport {
     }
 
     static LocalContainerEntityManagerFactoryBean entityManagerFactory(
-            DataSource dataSource, String persistenceUnit, String entityPackage) {
+            DataSource dataSource, String persistenceUnit, String... entityPackages) {
         var factory = new LocalContainerEntityManagerFactoryBean();
         factory.setDataSource(dataSource);
         factory.setPersistenceUnitName(persistenceUnit);
-        factory.setPackagesToScan(entityPackage);
+        factory.setPackagesToScan(entityPackages);
         factory.setJpaVendorAdapter(new HibernateJpaVendorAdapter());
         factory.setJpaPropertyMap(Map.of(
                 // Flyway owns the schema; Hibernate only checks that the entities match it.

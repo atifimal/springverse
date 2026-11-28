@@ -7,6 +7,26 @@ spring:
   jpa:
     # Keep database access inside the service layer; don't hold a connection open while JSON is rendered.
     open-in-view: false
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    producer:
+      # The outbox already holds JSON text, so the relay sends plain strings.
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.apache.kafka.common.serialization.StringSerializer
+      # Wait for all in-sync replicas, and let the broker drop duplicates caused by producer retries.
+      acks: all
+      properties:
+        enable.idempotence: true
+    consumer:
+      auto-offset-reset: earliest
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      # ErrorHandlingDeserializer wraps the JSON one: a malformed record becomes an error for the listener's
+      # error handler instead of an exception that blocks the partition forever.
+      value-deserializer: org.springframework.kafka.support.serializer.ErrorHandlingDeserializer
+      properties:
+        spring.deserializer.value.delegate.class: org.springframework.kafka.support.serializer.JacksonJsonDeserializer
+        spring.json.value.default.type: com.springverse.events.order.OrderEvent
+        spring.json.use.type.headers: false
 
 # Two independent datasources. Keys under each one are HikariCP properties (see config/datasource).
 app:
@@ -23,6 +43,9 @@ app:
       password: ${POSTGRES_PASSWORD:springverse}
       pool-name: audit-pool
       maximum-pool-size: 5
+  outbox:
+    poll-interval-ms: 500
+    batch-size: 100
 
 management:
   endpoints:

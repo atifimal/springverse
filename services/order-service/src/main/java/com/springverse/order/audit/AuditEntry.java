@@ -8,6 +8,7 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 
 import java.time.Instant;
+import java.util.UUID;
 
 /** Lives in {@code audit_db}, a different database from the orders. Schema: {@code db/migration/audit}. */
 @Entity
@@ -17,6 +18,10 @@ public class AuditEntry {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
+
+    /** Id of the Kafka event this entry was created from. Unique, so a redelivered event is not stored twice. */
+    @Column(name = "event_id", unique = true)
+    private UUID eventId;
 
     @Column(name = "entity_type", nullable = false)
     private String entityType;
@@ -36,7 +41,8 @@ public class AuditEntry {
         // for JPA
     }
 
-    public AuditEntry(String entityType, String entityId, String action, String details) {
+    public AuditEntry(UUID eventId, String entityType, String entityId, String action, String details) {
+        this.eventId = eventId;
         this.entityType = entityType;
         this.entityId = entityId;
         this.action = action;
@@ -46,6 +52,10 @@ public class AuditEntry {
 
     public Long getId() {
         return id;
+    }
+
+    public UUID getEventId() {
+        return eventId;
     }
 
     public String getEntityType() {

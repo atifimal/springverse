@@ -19,9 +19,10 @@ public class AuditService {
         this.repository = repository;
     }
 
+    /** Throws {@code DataIntegrityViolationException} on commit if the entry's event id was already stored. */
     @Transactional(transactionManager = AuditDataSourceConfig.TRANSACTION_MANAGER)
-    public void record(String entityType, String entityId, String action, String details) {
-        repository.save(new AuditEntry(entityType, entityId, action, details));
+    public void record(AuditEntry entry) {
+        repository.save(entry);
     }
 
     @Transactional(transactionManager = AuditDataSourceConfig.TRANSACTION_MANAGER, readOnly = true)
