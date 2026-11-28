@@ -1,0 +1,34 @@
+server:
+  port: 8081
+
+spring:
+  application:
+    name: order-service
+  jpa:
+    # Keep database access inside the service layer; don't hold a connection open while JSON is rendered.
+    open-in-view: false
+
+# Two independent datasources. Keys under each one are HikariCP properties (see config/datasource).
+app:
+  datasource:
+    orders:
+      jdbc-url: jdbc:postgresql://${POSTGRES_HOST:localhost}:${POSTGRES_PORT:5432}/orders_db
+      username: ${POSTGRES_USER:springverse}
+      password: ${POSTGRES_PASSWORD:springverse}
+      pool-name: orders-pool
+      maximum-pool-size: 10
+    audit:
+      jdbc-url: jdbc:postgresql://${POSTGRES_HOST:localhost}:${POSTGRES_PORT:5432}/audit_db
+      username: ${POSTGRES_USER:springverse}
+      password: ${POSTGRES_PASSWORD:springverse}
+      pool-name: audit-pool
+      maximum-pool-size: 5
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics
+  endpoint:
+    health:
+      show-details: always
