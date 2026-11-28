@@ -1,5 +1,5 @@
 # Local infrastructure for springverse. Start with:  docker compose -f infra/docker-compose.yml up -d
-# Services are added here phase by phase (Redis, ClickHouse, ...).
+# Services are added here phase by phase (ClickHouse next).
 name: springverse
 
 services:
@@ -13,7 +13,7 @@ services:
       - "5432:5432"
     volumes:
       - postgres-data:/var/lib/postgresql/data
-      # Creates the extra databases (audit_db, notification_db) on first start.
+      # Creates the extra databases (audit_db, notification_db, product_db) on first start.
       - ./postgres/init:/docker-entrypoint-initdb.d:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U springverse -d orders_db"]
@@ -63,6 +63,28 @@ services:
       KAFKA_CLUSTERS_0_BOOTSTRAPSERVERS: kafka:19092
     depends_on:
       kafka:
+        condition: service_healthy
+
+  # L2 cache, distributed locks, rate-limit counters and cache-invalidation pub/sub (product-service).
+  # Cache data only, so no persistence: a restart simply starts with an empty cache.
+  redis:
+    image: redis:8-alpine
+    command: ["redis-server", "--save", "", "--appendonly", "no", "--maxmemory", "256mb", "--maxmemory-policy", "allkeys-lru"]
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  # Web UI for browsing keys and watching commands: http://localhost:5540 (add the database as redis:6379)
+  redisinsight:
+    image: redis/redisinsight:3.10
+    ports:
+      - "5540:5540"
+    depends_on:
+      redis:
         condition: service_healthy
 
 volumes:

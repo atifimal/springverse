@@ -23,6 +23,7 @@
         <module>shared/event-contracts</module>
         <module>services/order-service</module>
         <module>services/notification-service</module>
+        <module>services/product-service</module>
     </modules>
 
     <properties>

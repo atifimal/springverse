@@ -2,3 +2,4 @@
 -- After adding a database here, recreate the volume: docker compose -f infra/docker-compose.yml down -v
 CREATE DATABASE audit_db OWNER springverse;
 CREATE DATABASE notification_db OWNER springverse;
+CREATE DATABASE product_db OWNER springverse;

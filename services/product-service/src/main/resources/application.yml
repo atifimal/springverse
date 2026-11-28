@@ -1,0 +1,43 @@
+server:
+  port: 8082
+
+spring:
+  application:
+    name: product-service
+  datasource:
+    url: jdbc:postgresql://${POSTGRES_HOST:localhost}:${POSTGRES_PORT:5432}/product_db
+    username: ${POSTGRES_USER:springverse}
+    password: ${POSTGRES_PASSWORD:springverse}
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      # Lettuce waits 60 s per command by default. With the cache and rate limiter failing open, a short
+      # timeout decides how slow requests get while Redis is down.
+      timeout: 500ms
+      connect-timeout: 1s
+
+app:
+  cache:
+    caches:
+      products:
+        local-ttl: 30s        # L1 (Caffeine): short, bounds staleness if an invalidation is missed
+        local-max-size: 10000
+        remote-ttl: 10m       # L2 (Redis)
+      products-by-category:
+        local-ttl: 10s
+        local-max-size: 500
+        remote-ttl: 2m
+  rate-limit:
+    enabled: true
+    requests: 50
+    window: 10s
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics
+  endpoint:
+    health:
+      show-details: always
