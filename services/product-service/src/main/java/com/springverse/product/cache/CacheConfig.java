@@ -2,6 +2,7 @@ package com.springverse.product.cache;
 
 import com.github.benmanes.caffeine.cache.Caffeine;
 import com.springverse.product.product.ProductDtos.ProductResponse;
+import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import io.micrometer.core.instrument.MeterRegistry;
 import org.springframework.cache.Cache;
 import org.springframework.cache.annotation.EnableCaching;
@@ -58,7 +59,8 @@ public class CacheConfig {
                                              RedisConnectionFactory connectionFactory,
                                              JsonMapper jsonMapper,
                                              CacheInvalidationPublisher invalidations,
-                                             CacheStatistics statistics) {
+                                             CacheStatistics statistics,
+                                             CircuitBreaker redisCircuitBreaker) {
         Map<String, JavaType> valueTypes = Map.of(
                 CacheNames.PRODUCTS, jsonMapper.constructType(ProductResponse.class),
                 CacheNames.PRODUCTS_BY_CATEGORY, jsonMapper.getTypeFactory().constructCollectionType(List.class, ProductResponse.class));
@@ -67,7 +69,8 @@ public class CacheConfig {
                 localCacheManager(properties),
                 remoteCacheManager(properties, connectionFactory, jsonMapper, valueTypes),
                 invalidations,
-                statistics);
+                statistics,
+                redisCircuitBreaker);
     }
 
     /** Receives invalidations published by other instances. */

@@ -29,7 +29,9 @@ public class SecurityConfig {
                 // Stateless API with bearer tokens: no cookies, so no CSRF risk.
                 .csrf(ServerHttpSecurity.CsrfSpec::disable)
                 .authorizeExchange(exchange -> exchange
-                        .pathMatchers("/actuator/health/**", "/actuator/info").permitAll()
+                        // Prometheus scrapes without a token. In production, put actuator on its own port
+                        // (management.server.port) that only the monitoring network can reach.
+                        .pathMatchers("/actuator/health/**", "/actuator/info", "/actuator/prometheus").permitAll()
                         .pathMatchers(HttpMethod.POST, "/api/products/*/reserve").hasAnyRole("customer", "admin")
                         .pathMatchers(HttpMethod.GET, "/api/products/**").permitAll()
                         .pathMatchers("/api/products/**").hasRole("admin")

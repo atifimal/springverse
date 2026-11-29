@@ -1,5 +1,4 @@
 # Local infrastructure for springverse. Start with:  docker compose -f infra/docker-compose.yml up -d
-# Services are added here phase by phase.
 name: springverse
 
 services:
@@ -125,6 +124,49 @@ services:
       - "8180:8180"
     volumes:
       - ./keycloak:/opt/keycloak/data/import:ro
+
+  # ---- Observability (docs/06). The services run on the host, so the containers reach them through
+  # host.docker.internal (built into Docker Desktop; the extra_hosts line adds it on Linux).
+
+  # Scrapes /actuator/prometheus of every service every 10 s: http://localhost:9090
+  prometheus:
+    image: prom/prometheus:v3.16.0
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      # Keep exemplars: trace ids attached to latency buckets, so Grafana can jump from a slow request to its trace.
+      - --enable-feature=exemplar-storage
+    ports:
+      - "9090:9090"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - ./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+
+  # Receives traces over OTLP (HTTP on 4318, gRPC on 4317) and shows them: http://localhost:16686
+  # Keeps them in memory only, so a restart starts empty.
+  jaeger:
+    image: jaegertracing/jaeger:2.23.0
+    ports:
+      - "16686:16686"
+      - "4317:4317"
+      - "4318:4318"
+
+  # Dashboards: http://localhost:3000 (anonymous admin, local use only). Prometheus and Jaeger are set up as
+  # data sources and the "springverse" dashboard is loaded from grafana/dashboards on startup.
+  grafana:
+    image: grafana/grafana:13.3.2
+    environment:
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Admin
+      GF_AUTH_DISABLE_LOGIN_FORM: "true"
+    ports:
+      - "3000:3000"
+    volumes:
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./grafana/dashboards:/var/lib/grafana/dashboards:ro
+    depends_on:
+      - prometheus
+      - jaeger
 
 volumes:
   postgres-data:

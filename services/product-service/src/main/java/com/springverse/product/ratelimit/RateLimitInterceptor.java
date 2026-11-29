@@ -1,5 +1,7 @@
 package com.springverse.product.ratelimit;
 
+import io.github.resilience4j.circuitbreaker.CallNotPermittedException;
+import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.slf4j.Logger;
@@ -19,23 +21,28 @@ import java.io.IOException;
  * whatever the client sent, so it cannot be spoofed there. Called directly, the header is only a hint.
  *
  * <p>If Redis is unavailable the request is let through ("fail open"): the limiter protects the service, and
- * it should not become the reason the service is down.
+ * it should not become the reason the service is down. The Redis circuit breaker (shared with the cache) keeps
+ * an outage from adding the Redis timeout to every request.
  */
 public class RateLimitInterceptor implements HandlerInterceptor {
 
     private static final Logger log = LoggerFactory.getLogger(RateLimitInterceptor.class);
 
     private final RedisRateLimiter limiter;
+    private final CircuitBreaker redisCircuitBreaker;
 
-    public RateLimitInterceptor(RedisRateLimiter limiter) {
+    public RateLimitInterceptor(RedisRateLimiter limiter, CircuitBreaker redisCircuitBreaker) {
         this.limiter = limiter;
+        this.redisCircuitBreaker = redisCircuitBreaker;
     }
 
     @Override
     public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler) throws IOException {
         RedisRateLimiter.Decision decision;
         try {
-            decision = limiter.tryAcquire(clientId(request));
+            decision = redisCircuitBreaker.executeSupplier(() -> limiter.tryAcquire(clientId(request)));
+        } catch (CallNotPermittedException e) {
+            return true; // breaker open: Redis is known to be down, don't wait for it
         } catch (RuntimeException e) {
             log.warn("Rate limiter unavailable, letting the request through: {}", e.getMessage());
             return true;

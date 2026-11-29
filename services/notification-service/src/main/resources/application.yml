@@ -15,6 +15,12 @@ spring:
     password: ${POSTGRES_PASSWORD:springverse}
   kafka:
     bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    # Observation on the producer and the listeners: the trace context travels in the "traceparent" record
+    # header, so a trace continues from the producing service into every consumer.
+    template:
+      observation-enabled: true
+    listener:
+      observation-enabled: true
     consumer:
       auto-offset-reset: earliest
       key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
@@ -37,14 +43,40 @@ app:
       attempts: 4       # 1 normal attempt + 3 retries
       delay-ms: 1000    # 1s, 2s, 4s (multiplier 2)
 
+resilience4j:
+  circuitbreaker:
+    instances:
+      # Around NotificationSender.send (@CircuitBreaker). Opens when half of the last 10 calls failed; while
+      # open, sends fail at once and the records move on to the retry topics without hammering the provider.
+      notification-channel:
+        sliding-window-size: 10
+        minimum-number-of-calls: 5
+        failure-rate-threshold: 50
+        wait-duration-in-open-state: 30s
+        permitted-number-of-calls-in-half-open-state: 2
+        # A rejected recipient says nothing about the provider's health: not counted as a failure.
+        ignore-exceptions:
+          - com.springverse.notification.sender.RecipientRejectedException
+        register-health-indicator: true
+        allow-health-indicator-to-fail: false
+
 management:
   endpoints:
     web:
       exposure:
-        include: health,info,metrics
+        include: health,info,metrics,prometheus,circuitbreakers
   endpoint:
     health:
       show-details: always
+  health:
+    circuitbreakers:
+      enabled: true
+  # Metrics are scraped by Prometheus. The OpenTelemetry starter could also push them over OTLP; that is off,
+  # so there is one path for metrics. Tracing settings are shared: see config-repo/application.yml.
+  otlp:
+    metrics:
+      export:
+        enabled: false
 
 eureka:
   client:

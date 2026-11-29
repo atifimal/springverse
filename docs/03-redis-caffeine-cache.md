@@ -54,11 +54,16 @@ implements Spring's `Cache` interface, so the service code only uses the standar
 - **Caching DTOs, not entities.** `ProductResponse` is cached, so the cache format does not change with the
   persistence model.
 - **Redis down.** L2 errors are caught inside `TwoLevelCache`: a failed read counts as a miss, a failed write
-  is skipped. The service keeps answering from L1 and the database. The cost is the Redis command timeout
-  (500 ms) per call, so phase 7 adds a circuit breaker. This has to be handled inside the cache: in the
-  `sync = true` path, an exception reaches Spring as a failure of the cached method, and
+  is skipped. The service keeps answering from L1 and the database. This has to be handled inside the cache:
+  in the `sync = true` path, an exception reaches Spring as a failure of the cached method, and
   `CacheErrorHandler` never sees it. Found by stopping Redis during a test.
-- **Metrics.** `/actuator/metrics/cache.two_level.gets?tag=result:l1_hit` (also `l2_hit`, `miss`).
+- **Circuit breaker in front of Redis.** Each failed call would still cost the Redis command timeout (500 ms).
+  All L2 calls (and the rate limiter's) go through the Resilience4j breaker `redis`
+  ([`RedisCircuitBreakerConfig`](../services/product-service/src/main/java/com/springverse/product/resilience/RedisCircuitBreakerConfig.java)):
+  after repeated failures it opens and Redis is skipped at once for 10 s. See
+  [06 – Observability and resilience](06-observability-resilience.md#2-resilience4j).
+- **Metrics.** `/actuator/metrics/cache.two_level.gets?tag=result:l1_hit` (also `l2_hit`, `miss`, and
+  `l2_skipped` while the breaker is open).
 
 ## 2. Distributed lock (Redisson)
 
@@ -86,7 +91,8 @@ counts requests per client (`X-Client-Id` header, or the IP address) in a fixed 
 without expiry and block the client for good.
 
 - Responses carry `X-RateLimit-Limit` and `X-RateLimit-Remaining`; over the limit: `429` with `Retry-After`.
-- **Fail open**: if Redis is down, requests are let through.
+- **Fail open**: if Redis is down, requests are let through (without waiting, once the `redis` circuit
+  breaker is open).
 - Fixed windows allow up to 2× the limit around a window boundary. Sliding windows or token buckets
   (Redisson `RRateLimiter`, Bucket4j) avoid that. In phase 6 rate limiting moves to the gateway.
 - Settings: `app.rate-limit.requests` (50) per `app.rate-limit.window` (10 s).

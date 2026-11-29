@@ -50,6 +50,10 @@ Details worth noticing:
 - Producer settings: `acks=all` and `enable.idempotence=true`.
 - Delivery is **at least once**: a crash after Kafka's ack but before the commit re-sends the batch. Hence
   idempotent consumers (below).
+- The row also stores the request's trace context (`trace_parent`), so the relay's send joins the trace of
+  the HTTP request that created the order
+  ([`OutboxTracing`](../services/order-service/src/main/java/com/springverse/order/outbox/OutboxTracing.java),
+  see [06](06-observability-resilience.md#3-tracing-opentelemetry)). `outbox_pending` in Prometheus shows the backlog.
 - Not done here: deleting old published rows (a scheduled `DELETE`), and change data capture with Debezium
   as an alternative to polling.
 
@@ -75,6 +79,9 @@ order-events → order-events-retry-1000 → order-events-retry-2000 → order-e
 ```
 
 - `exclude = RecipientRejectedException.class`: errors that retrying cannot fix go straight to the DLT.
+- `NotificationSender` sits behind a circuit breaker (`@CircuitBreaker(name = "notification-channel")`). While
+  the provider is down, sends fail at once and the records keep moving through the retry topics; see
+  [06](06-observability-resilience.md#2-resilience4j).
 - The `@DltHandler` stores a `FAILED` notification with the error from the `kafka_exception-message` header.
 - Trade-off: a record on a retry topic can be overtaken by later events of the same order. Use blocking retries
   (`DefaultErrorHandler` + back-off) when strict ordering matters.

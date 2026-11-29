@@ -20,6 +20,8 @@ import java.util.concurrent.TimeUnit;
  * {@code eventId}. Losing an event, on the other hand, cannot happen: it is only marked published after Kafka
  * has acknowledged it.
  *
+ * <p>Each send continues the trace of the request that wrote the event ({@link OutboxTracing}).
+ *
  * <p>Alternative: change data capture (Debezium) reads the outbox from PostgreSQL's WAL instead of polling.
  */
 @Component
@@ -29,13 +31,16 @@ public class OutboxRelay {
 
     private final OutboxRepository repository;
     private final KafkaTemplate<String, String> kafkaTemplate;
+    private final OutboxTracing tracing;
     private final int batchSize;
 
     public OutboxRelay(OutboxRepository repository,
                        KafkaTemplate<String, String> kafkaTemplate,
+                       OutboxTracing tracing,
                        @Value("${app.outbox.batch-size:100}") int batchSize) {
         this.repository = repository;
         this.kafkaTemplate = kafkaTemplate;
+        this.tracing = tracing;
         this.batchSize = batchSize;
     }
 
@@ -50,7 +55,7 @@ public class OutboxRelay {
         // Send the whole batch first, then wait once: much faster than waiting for each record in turn.
         // The order id is the record key, so all events of one order go to the same partition, in order.
         CompletableFuture<?>[] sends = batch.stream()
-                .map(event -> kafkaTemplate.send(event.getTopic(), event.getAggregateId(), event.getPayload()))
+                .map(this::send)
                 .toArray(CompletableFuture[]::new);
         try {
             CompletableFuture.allOf(sends).get(10, TimeUnit.SECONDS);
@@ -61,5 +66,10 @@ public class OutboxRelay {
 
         batch.forEach(OutboxEvent::markPublished);
         log.debug("Published {} outbox events", batch.size());
+    }
+
+    private CompletableFuture<?> send(OutboxEvent event) {
+        return tracing.continueTrace(event.getTraceParent(), "outbox publish",
+                () -> kafkaTemplate.send(event.getTopic(), event.getAggregateId(), event.getPayload()));
     }
 }

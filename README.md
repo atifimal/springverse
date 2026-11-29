@@ -2,30 +2,32 @@
 
 A reference monorepo that puts many Spring Boot technologies side by side in one small e-commerce system.
 Each technology lives where it has a real job to do: PostgreSQL stores orders, Kafka carries order events,
-Redis caches products, ClickHouse analyses sales, Keycloak secures the API. Every topic has a short page in
+Redis caches products, ClickHouse analyses sales, Keycloak secures the API, Prometheus, Grafana and Jaeger show
+what is going on. Every topic has a short page in
 [`docs/`](docs) that points at the code.
 
 **Stack:** Java 21 · Spring Boot 4.2 · Spring Cloud 2026.0 (Gateway, Eureka, Config) · Spring Security 7 ·
-Spring Kafka 4.2 · Spring Data Redis 4.2 · Redisson 4.8 · ClickHouse JDBC 0.11 · Keycloak 26 · Maven multi-module
+Spring Kafka 4.2 · Spring Data Redis 4.2 · Redisson 4.8 · ClickHouse JDBC 0.11 · Keycloak 26 · Resilience4j 2.4 ·
+OpenTelemetry · Prometheus · Grafana · Jaeger · Testcontainers 2 · Maven multi-module
 
 ## Layout
 
 ```
 springverse/
 ├── platform/
-│   ├── api-gateway/           single entry point: JWT validation, routing via Eureka, Redis rate limiting
+│   ├── api-gateway/           single entry point: JWT validation, routing via Eureka, Redis rate limiting, circuit breakers
 │   ├── discovery-server/      Eureka service registry
 │   └── config-server/         Spring Cloud Config, serving config-repo/
 ├── services/
 │   ├── order-service/         PostgreSQL with two datasources, JPA, Flyway, Transactional Outbox → Kafka, resource server
-│   ├── notification-service/  Kafka retry topics + DLT, idempotent consumer, JdbcClient
+│   ├── notification-service/  Kafka retry topics + DLT, idempotent consumer, JdbcClient, @CircuitBreaker
 │   ├── product-service/       Caffeine + Redis two-level cache, Redisson lock, Redis rate limiting, Spring Data JDBC
 │   └── analytics-service/     Kafka batch consumer → ClickHouse (MergeTree, materialized views)
 ├── shared/
 │   ├── common-lib/            RFC 9457 error handling (auto-configured), Keycloak role mapping
 │   └── event-contracts/       Kafka topic names and event records (sealed interface + Jackson polymorphism)
 ├── config-repo/               central configuration served by config-server
-├── infra/                     docker-compose for local infrastructure, Keycloak realm
+├── infra/                     docker-compose for local infrastructure, Keycloak realm, Prometheus + Grafana setup
 └── docs/                      one page per technology
 ```
 
@@ -37,7 +39,7 @@ com.springverse.order
 ├── config/kafka/        topic declaration
 ├── config/security/     resource server, current user
 ├── order/               entity, repository, service, controller, DTOs
-├── outbox/              outbox table, writer, relay to Kafka
+├── outbox/              outbox table, writer, relay to Kafka, trace hand-over, backlog metric
 └── audit/               audit database, filled by a Kafka consumer
 ```
 
@@ -51,17 +53,19 @@ com.springverse.order
 | 4 | ClickHouse batch inserts, MergeTree, materialized views | `analytics-service` | [04](docs/04-clickhouse-analytics.md) |
 | 5 | API gateway, Eureka, Config Server, OAuth2/JWT with Keycloak | `platform/*`, `order-service` | [05](docs/05-gateway-discovery-security.md) |
 | 6 | Shared error handling via a custom auto-configuration | `common-lib` | see `CommonWebAutoConfiguration` |
-| 7 | Resilience4j, OpenTelemetry tracing, Prometheus + Grafana | planned | |
+| 7 | Resilience4j circuit breakers, OpenTelemetry tracing, Prometheus + Grafana, Testcontainers | all modules | [06](docs/06-observability-resilience.md) |
 
 ## Running locally
 
 Requirements: JDK 21+, Docker. Maven comes with the wrapper. Run the commands from the repository root.
 
 ```bash
-docker compose -f infra/docker-compose.yml up -d            # PostgreSQL, Kafka, Redis, ClickHouse, Keycloak + UIs
+docker compose -f infra/docker-compose.yml up -d            # PostgreSQL, Kafka, Redis, ClickHouse, Keycloak,
+                                                             # Prometheus, Grafana, Jaeger + UIs
 ./mvnw install                                               # build + tests (container tests need Docker)
 
-./mvnw -pl platform/config-server spring-boot:run            # :8888  start these three first
+./mvnw -pl platform/config-server spring-boot:run            # :8888  start these three first (the config
+                                                             #        server also serves tracing/metrics settings)
 ./mvnw -pl platform/discovery-server spring-boot:run         # :8761
 ./mvnw -pl platform/api-gateway spring-boot:run              # :8080  the entry point for clients
 
@@ -92,6 +96,9 @@ curl -H "Authorization: Bearer $TOKEN" localhost:8080/api/orders
 | 6379 | Redis |
 | 5540 | RedisInsight |
 | 8123 | ClickHouse HTTP + SQL console at `/play` (`analytics` database, user/password `springverse`) |
+| 3000 | Grafana, with the *springverse overview* dashboard |
+| 9090 | Prometheus |
+| 16686 | Jaeger (traces; OTLP on 4317/4318) |
 
 API through the gateway (`localhost:8080`):
 
@@ -107,6 +114,7 @@ API through the gateway (`localhost:8080`):
 | `GET /api/notifications?customerId=` | logged in | Notifications sent (or failed) for a customer |
 | `GET /api/analytics/daily-sales`, `/top-products`, `/summary` | admin | Sales analytics from ClickHouse |
 | `GET /actuator/health`, `/actuator/info` | anyone | Health; info shows values from the config server |
+| `GET /actuator/prometheus` | anyone (scraped by Prometheus) | Metrics; each service has its own on its port |
 
 ## Roadmap
 
@@ -116,4 +124,4 @@ API through the gateway (`localhost:8080`):
 4. ✅ product-service: Caffeine + Redis two-level cache, Redisson lock, rate limiting
 5. ✅ analytics-service: Kafka batch consumer, ClickHouse with materialized views
 6. ✅ API gateway, Eureka, Config Server, OAuth2/JWT with Keycloak
-7. Observability (Resilience4j, OpenTelemetry, Prometheus + Grafana) and Testcontainers across all services
+7. ✅ Observability and resilience: Resilience4j, OpenTelemetry tracing, Prometheus + Grafana, Testcontainers across the services

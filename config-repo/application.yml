@@ -14,6 +14,31 @@ management:
   info:
     env:
       enabled: true
+  # Observability for every service, in one place (docs/06).
+  tracing:
+    sampling:
+      # Record every request. Fine locally; production systems often sample 1-10 %.
+      probability: 1.0
+  opentelemetry:
+    tracing:
+      export:
+        otlp:
+          # Jaeger (infra/docker-compose.yml) accepts OTLP over HTTP on port 4318.
+          endpoint: ${OTLP_TRACES_ENDPOINT:http://localhost:4318/v1/traces}
+  observations:
+    enable:
+      # No traces for @Scheduled methods: order-service's outbox relay polls twice a second and would fill Jaeger
+      # with empty traces. (Events it publishes still join their request's trace, see OutboxTracing.)
+      tasks.scheduled.execution: false
+  metrics:
+    tags:
+      # Every metric gets an "application" label, which the Grafana dashboard groups by.
+      application: ${spring.application.name}
+    distribution:
+      # Publish histogram buckets for HTTP requests, so Prometheus can compute percentiles across instances
+      # (histogram_quantile) and attach exemplars (trace ids) to them.
+      percentiles-histogram:
+        http.server.requests: true
 
 # Shown at /actuator/info on every service: proof that the value came from the config server.
 info:

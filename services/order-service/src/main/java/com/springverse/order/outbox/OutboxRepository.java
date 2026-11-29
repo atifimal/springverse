@@ -25,4 +25,7 @@ public interface OutboxRepository extends JpaRepository<OutboxEvent, UUID> {
             FOR UPDATE SKIP LOCKED
             """, nativeQuery = true)
     List<OutboxEvent> lockNextBatch(int limit);
+
+    /** Uses the partial index on unpublished rows, so it stays cheap. */
+    long countByPublishedAtIsNull();
 }

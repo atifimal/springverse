@@ -16,10 +16,12 @@ public class OutboxWriter {
 
     private final OutboxRepository repository;
     private final JsonMapper jsonMapper;
+    private final OutboxTracing tracing;
 
-    public OutboxWriter(OutboxRepository repository, JsonMapper jsonMapper) {
+    public OutboxWriter(OutboxRepository repository, JsonMapper jsonMapper, OutboxTracing tracing) {
         this.repository = repository;
         this.jsonMapper = jsonMapper;
+        this.tracing = tracing;
     }
 
     @Transactional(propagation = Propagation.MANDATORY)
@@ -32,6 +34,7 @@ public class OutboxWriter {
                 event.orderId().toString(),
                 event.getClass().getSimpleName(),
                 OrderTopics.ORDER_EVENTS,
-                payload));
+                payload,
+                tracing.currentTraceParent()));
     }
 }

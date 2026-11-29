@@ -81,6 +81,11 @@ The same key is passed on as `X-Client-Id`, *replacing* whatever the client sent
 own limiter would see the gateway's address on every request and lump all users together. A client could also
 pretend to be someone else by setting the header itself.
 
+**Circuit breakers:** every route has a Resilience4j circuit breaker and a 5 s time limit. A slow, unreachable or
+repeatedly failing service gets a clean 503/504 problem response from
+[`FallbackController`](../platform/api-gateway/src/main/java/com/springverse/gateway/FallbackController.java).
+See [06 – Observability and resilience](06-observability-resilience.md#2-resilience4j).
+
 Redis is optional for the gateway: the limiter lets requests through when Redis is down, so the Redis health
 check is switched off. Otherwise a Redis outage would mark the gateway DOWN.
 

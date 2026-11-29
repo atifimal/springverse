@@ -30,7 +30,11 @@ import static org.awaitility.Awaitility.await;
  * delivery, a duplicate, a temporary failure recovered by a retry topic, and failures that end in the DLT.
  * Retry delays are shortened to keep the test fast. Skipped when Docker (for PostgreSQL) is not available.
  */
-@SpringBootTest(properties = "app.notifications.retry.delay-ms=200")
+@SpringBootTest(properties = {
+        "app.notifications.retry.delay-ms=200",
+        // These tests fail on purpose a lot. Keep the circuit breaker closed so one test cannot open it for the
+        // next; NotificationSenderCircuitBreakerTest covers the breaker itself.
+        "resilience4j.circuitbreaker.instances.notification-channel.minimum-number-of-calls=1000"})
 @EmbeddedKafka(partitions = 1, bootstrapServersProperty = "spring.kafka.bootstrap-servers")
 @Testcontainers(disabledWithoutDocker = true)
 class OrderEventsListenerIntegrationTest {

@@ -1,5 +1,6 @@
 package com.springverse.product.cache;
 
+import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import org.springframework.cache.Cache;
 import org.springframework.cache.CacheManager;
 
@@ -18,14 +19,17 @@ public class TwoLevelCacheManager implements CacheManager {
     private final CacheManager remoteManager;
     private final CacheInvalidationPublisher invalidations;
     private final CacheStatistics statistics;
+    private final CircuitBreaker redisCircuitBreaker;
     private final Map<String, TwoLevelCache> caches = new ConcurrentHashMap<>();
 
     public TwoLevelCacheManager(CacheManager localManager, CacheManager remoteManager,
-                                CacheInvalidationPublisher invalidations, CacheStatistics statistics) {
+                                CacheInvalidationPublisher invalidations, CacheStatistics statistics,
+                                CircuitBreaker redisCircuitBreaker) {
         this.localManager = localManager;
         this.remoteManager = remoteManager;
         this.invalidations = invalidations;
         this.statistics = statistics;
+        this.redisCircuitBreaker = redisCircuitBreaker;
     }
 
     @Override
@@ -36,7 +40,7 @@ public class TwoLevelCacheManager implements CacheManager {
             if (local == null || remote == null) {
                 return null;
             }
-            return new TwoLevelCache(n, local, remote, invalidations, statistics);
+            return new TwoLevelCache(n, local, remote, invalidations, statistics, redisCircuitBreaker);
         });
     }
 

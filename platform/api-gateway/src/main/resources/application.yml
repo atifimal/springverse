@@ -28,23 +28,46 @@ spring:
         webflux:
           # lb://name asks the load balancer for an instance of "name", which asks Eureka. Several instances
           # are used round-robin.
+          # Each route has its own circuit breaker (named after the service, settings under resilience4j below).
+          # Connection errors, timeouts and an open breaker end up at /fallback (FallbackController): a clean
+          # 503/504 problem response instead of a hanging or raw error.
           routes:
             - id: order-service
               uri: lb://order-service
               predicates:
                 - Path=/api/orders/**,/api/audit/**
+              filters:
+                - name: CircuitBreaker
+                  args:
+                    name: order-service
+                    fallbackUri: forward:/fallback
             - id: product-service
               uri: lb://product-service
               predicates:
                 - Path=/api/products/**
+              filters:
+                - name: CircuitBreaker
+                  args:
+                    name: product-service
+                    fallbackUri: forward:/fallback
             - id: notification-service
               uri: lb://notification-service
               predicates:
                 - Path=/api/notifications/**
+              filters:
+                - name: CircuitBreaker
+                  args:
+                    name: notification-service
+                    fallbackUri: forward:/fallback
             - id: analytics-service
               uri: lb://analytics-service
               predicates:
                 - Path=/api/analytics/**
+              filters:
+                - name: CircuitBreaker
+                  args:
+                    name: analytics-service
+                    fallbackUri: forward:/fallback
           # Applied to every route.
           default-filters:
             # Token bucket per user (or IP): 10 requests per second on average, bursts of up to 20.
@@ -56,6 +79,23 @@ spring:
                 redis-rate-limiter.burstCapacity: 20
                 redis-rate-limiter.requestedTokens: 1
 
+# Used by the CircuitBreaker filters (Spring Cloud CircuitBreaker on Resilience4j). "default" applies to every
+# breaker; a breaker can be tuned on its own under resilience4j.circuitbreaker.instances.<route id>.
+resilience4j:
+  circuitbreaker:
+    configs:
+      default:
+        sliding-window-size: 20
+        minimum-number-of-calls: 10
+        failure-rate-threshold: 50
+        wait-duration-in-open-state: 10s
+        permitted-number-of-calls-in-half-open-state: 3
+  timelimiter:
+    configs:
+      default:
+        # How long the gateway waits for a service before answering 504 itself.
+        timeout-duration: 5s
+
 eureka:
   client:
     service-url:
@@ -65,9 +105,15 @@ management:
   endpoints:
     web:
       exposure:
-        include: health,info,gateway
+        include: health,info,gateway,prometheus,circuitbreakers
   health:
     # Redis only backs the rate limiter, which lets requests through when Redis is down. So Redis being
     # unavailable must not mark the whole gateway as DOWN (and get it pulled out of a load balancer).
     redis:
       enabled: false
+  # Metrics are scraped by Prometheus. The OpenTelemetry starter could also push them over OTLP; that is off,
+  # so there is one path for metrics. Tracing settings are shared: see config-repo/application.yml.
+  otlp:
+    metrics:
+      export:
+        enabled: false

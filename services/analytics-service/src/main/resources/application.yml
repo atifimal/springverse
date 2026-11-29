@@ -50,10 +50,16 @@ management:
   endpoints:
     web:
       exposure:
-        include: health,info,metrics
+        include: health,info,metrics,prometheus
   endpoint:
     health:
       show-details: always
+  # Metrics are scraped by Prometheus. The OpenTelemetry starter could also push them over OTLP; that is off,
+  # so there is one path for metrics. Tracing settings are shared: see config-repo/application.yml.
+  otlp:
+    metrics:
+      export:
+        enabled: false
 
 eureka:
   client:

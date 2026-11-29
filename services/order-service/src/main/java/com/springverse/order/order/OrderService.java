@@ -6,6 +6,7 @@ import com.springverse.events.order.OrderCreated;
 import com.springverse.order.order.OrderDtos.CreateOrderRequest;
 import com.springverse.order.order.OrderDtos.OrderResponse;
 import com.springverse.order.outbox.OutboxWriter;
+import io.micrometer.observation.annotation.Observed;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -23,6 +24,10 @@ import java.util.UUID;
  * <p>Sending to Kafka directly from here would leave two failure windows: Kafka accepts the event but the
  * database commit fails (consumers hear about an order that does not exist), or the commit succeeds but the
  * send fails (the event is lost).
+ *
+ * <p><b>{@code @Observed}</b> wraps a method in a Micrometer <i>observation</i>. One observation feeds every
+ * registered handler: it becomes a timer ({@code orders_create_seconds} in Prometheus) and a span in the trace
+ * ("create order", a child of the HTTP request's span). Low-cardinality key values become tags on both.
  */
 @Service
 public class OrderService {
@@ -36,6 +41,7 @@ public class OrderService {
     }
 
     @Transactional
+    @Observed(name = "orders.create", contextualName = "create order")
     public OrderResponse create(CreateOrderRequest request) {
         Order order = new Order(request.customerId());
         request.items().forEach(item -> order.addItem(item.productId(), item.quantity(), item.unitPrice()));
@@ -66,6 +72,7 @@ public class OrderService {
     }
 
     @Transactional
+    @Observed(name = "orders.cancel", contextualName = "cancel order")
     public OrderResponse cancel(UUID id) {
         Order order = find(id);
         order.cancel();

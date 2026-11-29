@@ -4,7 +4,9 @@ import io.micrometer.core.instrument.MeterRegistry;
 
 /**
  * Counts where each cache read was answered. Visible at
- * {@code /actuator/metrics/cache.two_level.gets?tag=result:l1_hit} (or {@code l2_hit}, {@code miss}).
+ * {@code /actuator/metrics/cache.two_level.gets?tag=result:l1_hit} (or {@code l2_hit}, {@code miss}), and in
+ * Prometheus as {@code cache_two_level_gets_total}. {@code l2_skipped} counts L2 calls that were skipped
+ * because the Redis circuit breaker was open.
  */
 public class CacheStatistics {
 
@@ -26,6 +28,10 @@ public class CacheStatistics {
 
     void miss(String cache) {
         increment(cache, "miss");
+    }
+
+    void l2Skipped(String cache) {
+        increment(cache, "l2_skipped");
     }
 
     /** Current count for a cache and result ({@code l1_hit}, {@code l2_hit}, {@code miss}). */

@@ -1,5 +1,7 @@
 package com.springverse.product.cache;
 
+import io.github.resilience4j.circuitbreaker.CallNotPermittedException;
+import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.cache.Cache;
@@ -21,9 +23,10 @@ import java.util.function.Supplier;
  * what bounds that staleness.
  *
  * <p><b>Redis failures</b> never fail the caller: L2 is an optimisation, the database is the source of truth.
- * A failed L2 read counts as a miss, a failed L2 write is logged and skipped. Each failed call still costs the
- * Redis command timeout ({@code spring.data.redis.timeout}). One gap remains: an eviction that fails while
- * Redis is unreachable but not empty leaves the old value in L2 until its TTL ends.
+ * A failed L2 read counts as a miss, a failed L2 write is logged and skipped. Every L2 call goes through a
+ * Resilience4j circuit breaker: after repeated failures it opens, and L2 is skipped without waiting for the
+ * Redis command timeout ({@code spring.data.redis.timeout}) until Redis answers again. One gap remains: an
+ * eviction that fails (or is skipped) while Redis is unreachable leaves the old value in L2 until its TTL ends.
  *
  * <p>Keys are turned into strings for both levels, as Redis does anyway. This way an invalidation message,
  * which carries the key as text, matches the L1 entry ({@code 42L} and {@code "42"} would otherwise differ).
@@ -37,14 +40,16 @@ public class TwoLevelCache implements Cache {
     private final Cache remote;
     private final CacheInvalidationPublisher invalidations;
     private final CacheStatistics statistics;
+    private final CircuitBreaker circuitBreaker;
 
-    public TwoLevelCache(String name, Cache local, Cache remote,
-                         CacheInvalidationPublisher invalidations, CacheStatistics statistics) {
+    public TwoLevelCache(String name, Cache local, Cache remote, CacheInvalidationPublisher invalidations,
+                         CacheStatistics statistics, CircuitBreaker circuitBreaker) {
         this.name = name;
         this.local = local;
         this.remote = remote;
         this.invalidations = invalidations;
         this.statistics = statistics;
+        this.circuitBreaker = circuitBreaker;
     }
 
     @Override
@@ -171,7 +176,11 @@ public class TwoLevelCache implements Cache {
 
     private <R> R remoteCall(String operation, String key, Supplier<R> call) {
         try {
-            return call.get();
+            return circuitBreaker.executeSupplier(call);
+        } catch (CallNotPermittedException e) {
+            // The breaker is open: Redis failed recently, so don't even try, and don't log every call.
+            statistics.l2Skipped(name);
+            return null;
         } catch (RuntimeException e) {
             log.warn("Redis {} failed for {}::{}, continuing without L2: {}", operation, name, key, e.getMessage());
             return null;

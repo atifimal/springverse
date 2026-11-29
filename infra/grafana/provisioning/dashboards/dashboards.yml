@@ -1,0 +1,10 @@
+apiVersion: 1
+
+# Loads every dashboard JSON file from /var/lib/grafana/dashboards (infra/grafana/dashboards).
+providers:
+  - name: springverse
+    folder: springverse
+    type: file
+    allowUiUpdates: true
+    options:
+      path: /var/lib/grafana/dashboards

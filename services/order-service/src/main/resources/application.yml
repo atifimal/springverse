@@ -18,6 +18,12 @@ spring:
     open-in-view: false
   kafka:
     bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    # Observation on the producer and the listeners: the trace context travels in the "traceparent" record
+    # header, so a trace continues from the producing service into every consumer.
+    template:
+      observation-enabled: true
+    listener:
+      observation-enabled: true
     producer:
       # The outbox already holds JSON text, so the relay sends plain strings.
       key-serializer: org.apache.kafka.common.serialization.StringSerializer
@@ -60,10 +66,20 @@ management:
   endpoints:
     web:
       exposure:
-        include: health,info,metrics
+        include: health,info,metrics,prometheus
   endpoint:
     health:
       show-details: always
+  observations:
+    annotations:
+      # @Observed on OrderService (needs spring-boot-starter-aspectj)
+      enabled: true
+  # Metrics are scraped by Prometheus. The OpenTelemetry starter could also push them over OTLP; that is off,
+  # so there is one path for metrics. Tracing settings are shared: see config-repo/application.yml.
+  otlp:
+    metrics:
+      export:
+        enabled: false
 
 eureka:
   client:
