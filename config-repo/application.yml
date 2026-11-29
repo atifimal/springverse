@@ -1,0 +1,21 @@
+# Shared by every service that imports configuration from the config server (lowest precedence of the
+# config-repo files; a service's own file, e.g. order-service.yml, overrides it).
+
+eureka:
+  client:
+    service-url:
+      defaultZone: ${EUREKA_URL:http://localhost:8761/eureka}
+  instance:
+    # Register with the IP address rather than the machine's host name, which may not resolve.
+    prefer-ip-address: true
+    lease-renewal-interval-in-seconds: 10
+
+management:
+  info:
+    env:
+      enabled: true
+
+# Shown at /actuator/info on every service: proof that the value came from the config server.
+info:
+  platform: springverse
+  config-source: config-server (config-repo/application.yml)

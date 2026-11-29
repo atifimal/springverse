@@ -1,0 +1,29 @@
+server:
+  port: 8761
+
+spring:
+  application:
+    name: discovery-server
+
+eureka:
+  instance:
+    hostname: localhost
+  client:
+    # This is the registry itself: it neither registers with nor fetches from another registry.
+    # A production setup runs two or three of these that replicate to each other.
+    register-with-eureka: false
+    fetch-registry: false
+  server:
+    # Self-preservation keeps instances that stop sending heartbeats, assuming a network problem rather than
+    # dead instances. Useful in production; locally it only keeps stopped services listed, so it is off.
+    enable-self-preservation: false
+    eviction-interval-timer-in-ms: 5000
+    # The full registry (/eureka/apps) is served from a cache refreshed every 30 s by default, so a freshly
+    # registered service shows up late. 5 s keeps local experiments snappy.
+    response-cache-update-interval-ms: 5000
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info

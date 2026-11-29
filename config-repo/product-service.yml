@@ -1,0 +1,6 @@
+info:
+  service: Product catalogue with two-level cache
+
+app:
+  rate-limit:
+    requests: 100

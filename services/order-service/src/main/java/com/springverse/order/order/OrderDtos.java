@@ -18,9 +18,17 @@ public final class OrderDtos {
     private OrderDtos() {
     }
 
+    /**
+     * @param customerId ignored for customers (taken from their token); an admin may set it to order for
+     *                   someone else
+     */
     public record CreateOrderRequest(
-            @NotBlank String customerId,
+            String customerId,
             @NotEmpty List<@Valid ItemRequest> items) {
+
+        public CreateOrderRequest withCustomerId(String customerId) {
+            return new CreateOrderRequest(customerId, items);
+        }
     }
 
     public record ItemRequest(

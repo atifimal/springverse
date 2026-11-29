@@ -4,6 +4,10 @@ server:
 spring:
   application:
     name: product-service
+  # Settings from the config server (config-repo/) override this file. "optional:" lets the service start
+  # without it, using the values here.
+  config:
+    import: optional:configserver:${CONFIG_SERVER_URL:http://localhost:8888}
   datasource:
     url: jdbc:postgresql://${POSTGRES_HOST:localhost}:${POSTGRES_PORT:5432}/product_db
     username: ${POSTGRES_USER:springverse}
@@ -41,3 +45,8 @@ management:
   endpoint:
     health:
       show-details: always
+
+eureka:
+  client:
+    service-url:
+      defaultZone: ${EUREKA_URL:http://localhost:8761/eureka}

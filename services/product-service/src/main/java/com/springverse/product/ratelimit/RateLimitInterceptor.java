@@ -14,8 +14,9 @@ import java.io.IOException;
  * Applies {@link RedisRateLimiter} to every API request. Clients are told where they stand through the usual
  * headers ({@code X-RateLimit-Limit}, {@code X-RateLimit-Remaining}, {@code Retry-After} on 429).
  *
- * <p>Clients are identified by the {@code X-Client-Id} header, falling back to the remote address. Behind a
- * gateway this would be the authenticated user or API key instead.
+ * <p>Clients are identified by the {@code X-Client-Id} header, falling back to the remote address. Behind the
+ * api-gateway the header always holds the authenticated user (or the caller's IP); the gateway overwrites
+ * whatever the client sent, so it cannot be spoofed there. Called directly, the header is only a hint.
  *
  * <p>If Redis is unavailable the request is let through ("fail open"): the limiter protects the service, and
  * it should not become the reason the service is down.

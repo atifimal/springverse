@@ -19,6 +19,9 @@
     <description>A reference monorepo showing many Spring Boot technologies working together in one microservice system</description>
 
     <modules>
+        <module>platform/discovery-server</module>
+        <module>platform/config-server</module>
+        <module>platform/api-gateway</module>
         <module>shared/common-lib</module>
         <module>shared/event-contracts</module>
         <module>services/order-service</module>

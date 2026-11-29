@@ -1,0 +1,57 @@
+{
+  "realm": "springverse",
+  "enabled": true,
+  "displayName": "springverse",
+  "accessTokenLifespan": 900,
+  "sslRequired": "none",
+  "roles": {
+    "realm": [
+      { "name": "customer", "description": "Places and manages their own orders" },
+      { "name": "admin", "description": "Manages the catalogue, sees analytics and audit, acts for any customer" }
+    ]
+  },
+  "clients": [
+    {
+      "clientId": "springverse-cli",
+      "name": "springverse demo client",
+      "description": "Public client for trying the API with curl (password grant). Not for production use.",
+      "enabled": true,
+      "publicClient": true,
+      "standardFlowEnabled": false,
+      "directAccessGrantsEnabled": true,
+      "serviceAccountsEnabled": false
+    }
+  ],
+  "users": [
+    {
+      "username": "alice",
+      "enabled": true,
+      "email": "alice@springverse.local",
+      "emailVerified": true,
+      "firstName": "Alice",
+      "lastName": "Customer",
+      "credentials": [ { "type": "password", "value": "alice", "temporary": false } ],
+      "realmRoles": [ "customer" ]
+    },
+    {
+      "username": "bob",
+      "enabled": true,
+      "email": "bob@springverse.local",
+      "emailVerified": true,
+      "firstName": "Bob",
+      "lastName": "Customer",
+      "credentials": [ { "type": "password", "value": "bob", "temporary": false } ],
+      "realmRoles": [ "customer" ]
+    },
+    {
+      "username": "admin",
+      "enabled": true,
+      "email": "admin@springverse.local",
+      "emailVerified": true,
+      "firstName": "Ada",
+      "lastName": "Admin",
+      "credentials": [ { "type": "password", "value": "admin", "temporary": false } ],
+      "realmRoles": [ "admin", "customer" ]
+    }
+  ]
+}

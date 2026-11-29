@@ -1,0 +1,7 @@
+# Only for order-service; overrides config-repo/application.yml and the service's own application.yml.
+info:
+  service: Orders, outbox and audit
+
+app:
+  outbox:
+    batch-size: 200

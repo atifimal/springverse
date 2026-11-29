@@ -112,6 +112,10 @@ Kafka. PostgreSQL comes from Testcontainers.
 
 ## Try it
 
+> Since phase 6, order-service requires a Keycloak access token. Get one and call through the gateway as shown
+> in [05 – Gateway and security](05-gateway-discovery-security.md#try-it), or add `-H "Authorization: Bearer $TOKEN"`
+> to the order-service calls below.
+
 ```bash
 docker compose -f infra/docker-compose.yml up -d
 ./mvnw install -DskipTests

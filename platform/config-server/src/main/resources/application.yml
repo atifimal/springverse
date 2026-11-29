@@ -1,0 +1,22 @@
+server:
+  port: 8888
+
+spring:
+  application:
+    name: config-server
+  # "native" reads configuration from the file system. The usual production backend is a Git repository
+  # (spring.cloud.config.server.git.uri), which adds history, review and rollback of configuration changes.
+  profiles:
+    active: native
+  cloud:
+    config:
+      server:
+        native:
+          # Relative to where the server is started; the default assumes the repository root.
+          search-locations: ${CONFIG_REPO:file:./config-repo}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info

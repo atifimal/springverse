@@ -111,6 +111,21 @@ services:
       timeout: 3s
       retries: 20
 
+  # Identity provider: issues the JWT access tokens that the gateway and order-service check.
+  # Admin console: http://localhost:8180 (admin / admin). The "springverse" realm, its roles and demo users
+  # (alice, bob, admin) are imported from keycloak/springverse-realm.json on first start.
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.8
+    command: ["start-dev", "--import-realm", "--http-port=8180"]
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: admin
+      KC_HEALTH_ENABLED: "true"
+    ports:
+      - "8180:8180"
+    volumes:
+      - ./keycloak:/opt/keycloak/data/import:ro
+
 volumes:
   postgres-data:
   kafka-data:
